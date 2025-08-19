@@ -1,109 +1,106 @@
-# Virtual Machine Creation Toolset
+# KVM Virtual Machine Management Tool
 
-This project provides automated tools for creating and managing KVM virtual machine images, including base image download, seed image generation, and VM image creation.
+This project provides a modern, Python-based command-line tool for creating and managing KVM virtual machines. It is a complete refactor of the original shell-based toolset, offering a more robust, maintainable, and user-friendly experience.
 
 ## Features
 
-- Automated Ubuntu cloud image download
-- Cloud-init seed image creation
-- Virtual machine base image generation
-- Automatic VM provisioning with libvirt
-- Configuration through env.sh
-
-## Script Descriptions
-
-- `prepare-base-image.sh`: Downloads and prepares base Ubuntu cloud image
-- `prepare-seed-image.sh`: Generates cloud-init seed image
-- `make-vm.sh`: Creates and provisions virtual machines
-- `cloud-init/make-seed.sh`: Generates seed image from user-data
-- `cloud-init/user-data.yaml`: Cloud-init configuration template
-- `env.sh`: Main configuration file
+- **Modern CLI**: A clean, modular interface powered by `click`.
+- **Automated Image Preparation**: Downloads Ubuntu cloud images and prepares cloud-init seed images.
+- **Direct Libvirt Integration**: Manages VMs, storage, and networks using the `libvirt-python` bindings, eliminating shell calls to `virsh` and `virt-install`.
+- **Declarative Configuration**: Configure all parameters via a `.env` file.
+- **Structured Logging**: Detailed logging with `structlog` for easy debugging and auditing.
+- **Modern Python Stack**: Built with a `src/` layout, `pyproject.toml` for dependency management, and type annotations.
 
 ## Requirements
 
-- KVM/libvirt environment
-- qemu-img tool
-- cloud-init tool
-- virt-install tool
-- Ubuntu server cloud image (automatically downloaded)
+- A KVM/libvirt enabled host.
+- Python 3.10+
+- The `cloud-localds` command-line tool (from the `cloud-image-utils` package).
+- Libvirt development headers for compiling Python bindings.
 
-Install dependencies:
+### System Dependency Installation (Ubuntu/Debian)
 
 ```bash
 sudo apt-get update
-sudo apt-get install -y wget qemu-kvm libvirt-daemon-system libvirt-clients qemu-utils cloud-image-utils virtinst
+sudo apt-get install -y qemu-kvm libvirt-daemon-system libvirt-clients libvirt-dev cloud-image-utils
 ```
+
+## Installation
+
+1.  **Clone the repository:**
+    ```bash
+    git clone <repository-url>
+    cd <repository-directory>
+    ```
+
+2.  **Install the tool and its dependencies.** It is recommended to use a virtual environment.
+    ```bash
+    python -m venv .venv
+    source .venv/bin/activate
+    pip install -e .
+    ```
 
 ## Configuration
 
-Edit `env.sh` to configure:
-- Base image URL and path
-- Storage pool settings
-- Default VM parameters (CPU, memory, disk size, etc.)
-- Network configuration
+Configuration is managed via a `.env` file in the root of the project. A default `.env` file is provided. You can copy it and modify it to your needs.
+
+Key configuration options:
+- `VM_CONF_VCPUS`, `VM_CONF_MEMORY`, `VM_CONF_DISK_SIZE`: Default VM hardware settings.
+- `VM_CONF_NETWORK`: Libvirt network to use (e.g., `network=default` or `bridge=virbr0`).
+- `UBUNTU_VERSION`, `UBUNTU_CODENAME`: The version of Ubuntu to use for base images.
+- `LIBVIRT_STORAGE_POOL_NAME`, `LIBVIRT_STORAGE_POOL_PATH`: The libvirt storage pool to use for images.
+- `UBUNTU_BASE_URL`: The mirror for downloading cloud images.
+
+The SSH keys for accessing the VM can be configured in `src/vmtool/templates/user-data.yaml`.
 
 ## Usage Guide
 
+The tool provides a single entrypoint, `vmtool`, with several subcommands.
+
 ### 1. Prepare Base Image
 
-```bash
-./prepare-base-image.sh
-```
+This command downloads the specified Ubuntu cloud image and registers it with libvirt.
 
-This will:
-1. Download Ubuntu cloud image if not present
-2. Store it in libvirt storage pool
-3. Refresh the storage pool
+```bash
+vmtool prepare-base-image
+```
 
 ### 2. Prepare Seed Image
 
+This command creates a `seed.img` file using `cloud-init` from the `user-data.yaml` template. This image is used to configure the VM on its first boot (e.g., setting SSH keys).
+
 ```bash
-./prepare-seed-image.sh
+vmtool prepare-seed-image
 ```
 
-This will:
-1. Generate cloud-init seed image using `cloud-init/make-seed.sh`
-2. Move seed image to libvirt storage pool
-3. Use configuration from `cloud-init/user-data.yaml`
+### 3. Create a Virtual Machine
 
-You can add you own SSH public keys to `cloud-init/user-data.yaml` to allow SSH access to the VM before making the seed image.
-
-### 3. Create Virtual Machine
+This command creates, defines, and starts a new virtual machine.
 
 ```bash
-./make-vm.sh <vm_name>
+vmtool create-vm <your-vm-name>
 ```
 
-This will:
-1. Create a new VM disk based on the base image
-2. Resize the disk to configured size
-3. Provision the VM using virt-install
-4. Use the seed image for initial configuration
+The tool will:
+1. Create a new qcow2 disk for the VM, backed by the base image.
+2. Resize the disk to the size specified in the configuration.
+3. Define the VM in libvirt with the configured hardware.
+4. Attach the seed image as a CD-ROM for cloud-init.
+5. Start the VM.
 
-### 4. After First Boot
+### 4. Accessing the VM
 
-cloud-init will automatically:
-1. Configure SSH access
-2. Set up user accounts
-3. Expand filesystem to use full disk space
-
-The VM is automatically configured with textual console access. You can connect to the VM using `virsh console <vm_name>`.
-
-If VM is configured with bridge network, the IP address can be found by running:
+After creation, you can access the VM's console using `virsh`:
 
 ```bash
-virsh domifaddr <vm_name>
+virsh console <your-vm-name>
 ```
 
-or (if using default network or default bridge like `virbr0`)
-
+To find the VM's IP address, you can use standard `virsh` commands:
 ```bash
+# For default networks
 virsh net-dhcp-leases default
+
+# For bridged networks
+virsh domifaddr <your-vm-name>
 ```
-
-## Notes
-
-1. All scripts require execution with proper permissions
-2. Configuration should be done in `env.sh` before running scripts
-3. Recommended to review `user-data.yaml` before generating seed image
-4. VM names must be unique - existing VMs will not be overwritten
