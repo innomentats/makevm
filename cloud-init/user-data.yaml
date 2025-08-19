@@ -1,0 +1,8 @@
+#cloud-config
+password: ubuntu
+chpasswd:
+  expire: False
+ssh_pwauth: True
+ssh_authorized_keys:
+  - ssh-rsa AAAAxxxxxx me@somewhere
+  - ssh-ed25519 AAAAxxxxxx me@somewhere
